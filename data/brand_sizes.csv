@@ -1,0 +1,10 @@
+brand,size,chest_min,chest_max
+Sample Brand A,XS,32,34
+Sample Brand A,S,34,36
+Sample Brand A,M,36,38
+Sample Brand A,L,38,41
+Sample Brand A,XL,41,44
+Sample Brand B,S,33,35.5
+Sample Brand B,M,35.5,38.5
+Sample Brand B,L,38.5,41.5
+Sample Brand B,XL,41.5,45

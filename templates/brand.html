@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="bg-white rounded-2xl shadow-sm p-6 md:p-8 max-w-md mx-auto">
+  <h1 class="font-display text-2xl font-bold text-bottle">Find my brand size</h1>
+  <p class="text-sm text-bottle-dark/70 mt-1">Your chest: <b>{{ m.chest }} in</b></p>
+  <form method="post" class="mt-5 flex gap-3">
+    <select name="brand" class="flex-1 rounded-lg border border-bottle/30 p-3">
+      {% for b in brands %}<option {% if b == choice %}selected{% endif %}>{{ b }}</option>{% endfor %}
+    </select>
+    <button class="bg-saffron text-white font-bold rounded-lg px-5">Check</button>
+  </form>
+  {% if size %}
+  <div class="mt-6 rounded-2xl bg-bottle text-cream p-6 text-center">
+    <p class="text-sm opacity-80">{{ choice }}</p>
+    <p class="font-display text-6xl font-bold mt-1">{{ size }}</p>
+    <p class="text-sm mt-2 opacity-90">{{ note }}</p>
+  </div>
+  {% endif %}
+  <p class="mt-5 text-xs text-bottle-dark/60">Size charts are in data/brand_sizes.csv. Replace the sample brands with real charts from the brands' websites.</p>
+</section>
+{% endblock %}

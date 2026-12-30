@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FitNaap</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    // FitNaap theme: bottle green + cream + saffron accent
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            bottle: { DEFAULT: '#0B4F3C', dark: '#083A2C', light: '#E3EFEA' },
+            cream: '#F6F1E7',
+            saffron: '#D9692A',
+          },
+          fontFamily: { display: ['Georgia', 'serif'] },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="bg-cream text-bottle-dark min-h-screen flex flex-col">
+  <header class="bg-bottle text-cream">
+    <div class="max-w-3xl mx-auto px-5 py-4 flex items-center justify-between">
+      <a href="/" class="font-display text-2xl font-bold">Fit<span class="text-saffron">Naap</span></a>
+      <span class="text-sm opacity-80">AI measurements</span>
+    </div>
+  </header>
+  <main class="flex-1 max-w-3xl w-full mx-auto px-5 py-8">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="text-center text-xs text-bottle/60 py-4">Photos are never saved. Faces are blurred.</footer>
+</body>
+</html>

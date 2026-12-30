@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="bg-white rounded-2xl shadow-sm p-6 md:p-8 max-w-md mx-auto" id="slip">
+  <div class="flex items-center justify-between">
+    <h1 class="font-display text-2xl font-bold text-bottle">Measurement chart</h1>
+    <span class="font-display font-bold">Fit<span class="text-saffron">Naap</span></span>
+  </div>
+  <p class="text-sm text-bottle-dark/70 mt-1">{{ name }} · for your darzi · all values in inches</p>
+  <table class="w-full mt-5 text-lg">
+    {% for key, en, ur in [("shoulder","Shoulder","تیرا"),("sleeve","Sleeve","آستین"),("length","Kameez length","لمبائی"),("chest","Chest","چھاتی"),("waist","Waist","کمر"),("hips","Hips","ہپ")] %}
+    <tr class="border-b border-bottle/10">
+      <td class="py-3">{{ en }}</td>
+      <td class="py-3 text-right" dir="rtl">{{ ur }}</td>
+      <td class="py-3 text-right font-bold w-20">{{ m[key] }}"</td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+<div class="max-w-md mx-auto mt-5 grid grid-cols-2 gap-3">
+  <button onclick="window.print()" class="bg-bottle text-cream font-bold rounded-xl py-3">Print / Save PDF</button>
+  <a id="wa" class="text-center bg-green-600 text-white font-bold rounded-xl py-3">Share on WhatsApp</a>
+</div>
+<script>
+  const m = {{ m|tojson }};
+  const text = `FitNaap measurements (inches)%0AShoulder: ${m.shoulder}%0ASleeve: ${m.sleeve}%0ALength: ${m.length}%0AChest: ${m.chest}%0AWaist: ${m.waist}%0AHips: ${m.hips}`;
+  document.getElementById('wa').href = 'https://wa.me/?text=' + text;
+</script>
+{% endblock %}

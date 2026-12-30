@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="bg-white rounded-2xl shadow-sm p-6 md:p-8 max-w-md mx-auto">
+  <h1 class="font-display text-3xl font-bold text-bottle">Your height</h1>
+  <p class="mt-2 text-sm text-bottle-dark/70">FitNaap uses your height to turn the photo into real inches.</p>
+  {% if error %}<p class="mt-4 text-red-700 text-sm">{{ error }}</p>{% endif %}
+
+  <form method="post" class="mt-6 space-y-5">
+    <div class="flex gap-2">
+      <label class="flex-1"><input type="radio" name="unit" value="ft" checked class="peer hidden" onchange="toggleUnit()">
+        <span class="block text-center rounded-lg border-2 border-bottle/20 py-2 peer-checked:border-bottle peer-checked:bg-bottle-light cursor-pointer">Feet + inches</span></label>
+      <label class="flex-1"><input type="radio" name="unit" value="cm" class="peer hidden" onchange="toggleUnit()">
+        <span class="block text-center rounded-lg border-2 border-bottle/20 py-2 peer-checked:border-bottle peer-checked:bg-bottle-light cursor-pointer">Centimetres</span></label>
+    </div>
+    <div id="ft-box" class="flex gap-3">
+      <input name="ft" type="number" min="3" max="7" placeholder="Feet" class="w-1/2 rounded-lg border border-bottle/30 p-3">
+      <input name="inch" type="number" min="0" max="11" step="0.5" placeholder="Inches" class="w-1/2 rounded-lg border border-bottle/30 p-3">
+    </div>
+    <div id="cm-box" class="hidden">
+      <input name="cm" type="number" min="100" max="230" placeholder="e.g. 165" class="w-full rounded-lg border border-bottle/30 p-3">
+    </div>
+    <button class="w-full bg-bottle hover:bg-bottle-dark text-cream font-bold rounded-xl py-3">Next: take photos</button>
+  </form>
+
+  <div class="mt-6 rounded-xl bg-cream p-4 text-sm">
+    <p class="font-semibold">Don't know your height?</p>
+    <p class="text-bottle-dark/70">Stand against a wall, mark the top of your head, and measure with a tape. A card option is coming soon.</p>
+  </div>
+</section>
+<script>
+  function toggleUnit() {
+    const cm = document.querySelector('input[name=unit]:checked').value === 'cm';
+    document.getElementById('cm-box').classList.toggle('hidden', !cm);
+    document.getElementById('ft-box').classList.toggle('hidden', cm);
+  }
+</script>
+{% endblock %}
