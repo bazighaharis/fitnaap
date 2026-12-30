@@ -242,7 +242,7 @@ function brightness(ctx, w, h) {
 }
 
 function checkFrame(found, light, view) {
-  if (light < 45) return [false, 'Find more light'];
+  if (light < 25) return [false, 'Too dark even after brightening. Find more light'];  // very dark only
   if (!found) return [false, "I can't see you. Step back so your whole body is in the frame"];
   const lm = found.lm;
   const seen = pts => pts.some(i => (lm[i].visibility ?? 1) > 0.5 && lm[i].y > 0 && lm[i].y < 1);
@@ -286,10 +286,21 @@ function say(text, ok) {
   $('frame').classList.toggle('border-white/40', !ok);
   speak(text);
 }
+let lastLight = 255;   // brightness of the raw camera frame (0 = black, 255 = white)
+
+// Take a frame from the camera. In low light, brighten it and boost contrast
+// (image enhancement) before the AI looks at it.
 function grab(width) {
   canvas.width = width;
   canvas.height = Math.round(video.videoHeight * width / video.videoWidth);
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  lastLight = brightness(ctx, canvas.width, canvas.height);
+  if (lastLight < 110) {
+    const boost = Math.min(2.5, 120 / Math.max(lastLight, 1));
+    ctx.filter = `brightness(${boost.toFixed(2)}) contrast(1.15)`;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    ctx.filter = 'none';
+  }
   return canvas;
 }
 
@@ -301,6 +312,7 @@ async function startCamera() {
     video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 1280, height: 960 } });
     await video.play();
     say('Stand in front of the camera', false);
+    getReady(5);
     loop();
   } catch (err) {
     say('Please allow camera access, then refresh', false);
@@ -308,28 +320,56 @@ async function startCamera() {
   }
 }
 
+// No auto-capture while the user is still setting up the camera:
+// wait a few seconds first, then the pose must be correct AND still for about 1.5 seconds.
+let readyAt = 0, lastPose = null;
+const KEY = [L_SH, R_SH, L_HIP, R_HIP, L_ANK, R_ANK];
+function movement(a, b) {
+  if (!a || !b) return 1;
+  return KEY.reduce((sum, i) => sum + Math.hypot(a[i].x - b[i].x, a[i].y - b[i].y), 0) / KEY.length;
+}
+function getReady(seconds) { readyAt = Date.now() + seconds * 1000; goodInARow = 0; lastPose = null; }
+
 function loop() {
   if (!busy && video.videoWidth) {
     const c = grab(320);
-    const [ok, msg] = checkFrame(detect(c), brightness(ctx, c.width, c.height), state.view);
+    const found = detect(c);
+    let [ok, msg] = checkFrame(found, lastLight, state.view);
+    const still = found && movement(found.lm, lastPose) < 0.012;
+    lastPose = found ? found.lm : null;
+    const wait = Math.ceil((readyAt - Date.now()) / 1000);
+    if (wait > 0) { ok = false; msg = `Get ready… ${wait}`; }
+    else if (ok && !still) { ok = false; msg = 'Hold still'; }
     say(msg, ok);
     goodInARow = ok ? goodInARow + 1 : 0;
-    if (goodInARow >= 2) { countdownAndCapture(); }
+    if (goodInARow >= 4) { countdownAndCapture(false); }
   }
   if (!state.m) setTimeout(loop, 400);
 }
 
-$('manual').onclick = () => { if (!busy && video.videoWidth) countdownAndCapture(); };
+$('manual').onclick = () => { if (!busy && video.videoWidth) countdownAndCapture(true); };
 
-async function countdownAndCapture() {
+async function countdownAndCapture(manual) {
   busy = true;
   goodInARow = 0;
   $('count').classList.remove('hidden');
-  for (const n of [3, 2, 1]) { $('count').textContent = n; speak(String(n)); await new Promise(r => setTimeout(r, 800)); }
+  for (const n of [3, 2, 1]) {
+    $('count').textContent = n; speak(String(n));
+    await new Promise(r => setTimeout(r, 800));
+    // keep checking during the countdown; cancel if the person moves out of position
+    const found = detect(grab(320));
+    const [ok, msg] = checkFrame(found, lastLight, state.view);
+    if (manual ? !found : !ok) {
+      $('count').classList.add('hidden');
+      say(manual ? "I can't see you. Step back so your whole body is in the frame" : msg + ' · starting again', false);
+      busy = false; getReady(1);
+      return;
+    }
+  }
   $('count').classList.add('hidden');
 
   const photo = detect(grab(960));
-  if (!photo || !photo.mask) { say('I lost you, please stand in the frame again', false); busy = false; return; }
+  if (!photo || !photo.mask) { say('I lost you, please stand in the frame again', false); busy = false; getReady(1); return; }
   state.photos[state.view] = photo;          // only body points + silhouette are kept, not the image
 
   if (state.view === 'front') {
@@ -337,6 +377,7 @@ async function countdownAndCapture() {
     $('step').textContent = 'PHOTO 2 OF 2 · SIDE';
     $('cam-title').textContent = 'Now turn sideways';
     say('Now turn to your side', false);
+    getReady(4);
     busy = false;
   } else {
     say('Measuring… please wait', true);
@@ -348,6 +389,7 @@ async function countdownAndCapture() {
       alert(e.message);
       state.view = 'front'; state.photos = {};
       $('step').textContent = 'PHOTO 1 OF 2 · FRONT'; $('cam-title').textContent = 'Face the camera';
+      getReady(5);
       busy = false;
     }
   }
