@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FitNaap · AI measurements</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  // FitNaap theme: bottle green + cream + saffron accent
+  tailwind.config = { theme: { extend: {
+    colors: { bottle: { DEFAULT: '#0B4F3C', dark: '#083A2C', light: '#E3EFEA' }, cream: '#F6F1E7', saffron: '#D9692A' },
+    fontFamily: { display: ['Georgia', 'serif'] } } } };
+</script>
+</head>
+<body class="bg-cream text-bottle-dark min-h-screen flex flex-col">
+<header class="bg-bottle text-cream">
+  <div class="max-w-3xl mx-auto px-5 py-4 flex items-center justify-between">
+    <span class="font-display text-2xl font-bold">Fit<span class="text-saffron">Naap</span></span>
+    <span class="text-sm opacity-80">AI measurements</span>
+  </div>
+</header>
+
+<main class="flex-1 max-w-3xl w-full mx-auto px-5 py-8">
+
+  <!-- 1. Welcome -->
+  <section id="page-welcome" class="min-h-[65vh] flex flex-col items-center justify-center text-center">
+    <div class="w-24 h-24 rounded-full bg-bottle text-cream flex items-center justify-center font-display text-4xl font-bold animate-bounce">F<span class="text-saffron">N</span></div>
+    <h1 class="mt-6 font-display text-4xl md:text-5xl font-bold text-bottle">Assalam-o-Alaikum! 👋</h1>
+    <p class="mt-2 text-lg">Welcome to Fit<span class="text-saffron font-bold">Naap</span>, your AI measuring tape.</p>
+    <form id="name-form" class="mt-8 w-full max-w-sm bg-white rounded-2xl shadow-sm p-6">
+      <label class="block text-left font-semibold mb-2">What should we call you?</label>
+      <input id="name" required maxlength="30" placeholder="Your name" class="w-full rounded-lg border border-bottle/30 p-3">
+      <button class="mt-4 w-full bg-bottle hover:bg-bottle-dark text-cream font-bold rounded-xl py-3">Let's begin</button>
+    </form>
+  </section>
+
+  <!-- 2. Tips -->
+  <section id="page-tips" class="hidden">
+    <div class="text-center mb-8">
+      <h1 class="font-display text-4xl font-bold text-bottle">Hi <span class="who"></span>!</h1>
+      <p class="mt-3 text-lg">A few quick tips before we measure you.</p>
+    </div>
+    <div class="bg-white rounded-2xl shadow-sm p-6 md:p-8">
+      <ol id="tips" class="space-y-4"></ol>
+      <button id="ready" class="mt-8 w-full bg-saffron hover:opacity-90 text-white text-lg font-bold rounded-xl py-4">Ready? Let's Naap 😉</button>
+    </div>
+  </section>
+
+  <!-- 3. Height -->
+  <section id="page-height" class="hidden">
+    <div class="bg-white rounded-2xl shadow-sm p-6 md:p-8 max-w-md mx-auto">
+      <h1 class="font-display text-3xl font-bold text-bottle">Your height</h1>
+      <p class="mt-2 text-sm text-bottle-dark/70">FitNaap uses your height to turn the photo into real inches.</p>
+      <p id="height-error" class="mt-4 text-red-700 text-sm hidden">Please enter a valid height.</p>
+      <div class="mt-6 flex gap-2">
+        <button id="unit-ft" class="flex-1 rounded-lg border-2 border-bottle bg-bottle-light py-2">Feet + inches</button>
+        <button id="unit-cm" class="flex-1 rounded-lg border-2 border-bottle/20 py-2">Centimetres</button>
+      </div>
+      <div id="ft-box" class="mt-5 flex gap-3">
+        <input id="ft" type="number" min="3" max="7" placeholder="Feet" class="w-1/2 rounded-lg border border-bottle/30 p-3">
+        <input id="inch" type="number" min="0" max="11" step="0.5" placeholder="Inches" class="w-1/2 rounded-lg border border-bottle/30 p-3">
+      </div>
+      <div id="cm-box" class="mt-5 hidden">
+        <input id="cm" type="number" min="100" max="230" placeholder="e.g. 165" class="w-full rounded-lg border border-bottle/30 p-3">
+      </div>
+      <button id="height-next" class="mt-5 w-full bg-bottle hover:bg-bottle-dark text-cream font-bold rounded-xl py-3">Next: take photos</button>
+      <div class="mt-6 rounded-xl bg-cream p-4 text-sm">
+        <p class="font-semibold">Don't know your height?</p>
+        <p class="text-bottle-dark/70">Stand against a wall, mark the top of your head, and measure with a tape.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Camera -->
+  <section id="page-camera" class="hidden text-center">
+    <p id="step" class="text-sm font-bold tracking-widest text-saffron">PHOTO 1 OF 2 · FRONT</p>
+    <h1 id="cam-title" class="font-display text-3xl font-bold text-bottle mt-1">Face the camera</h1>
+    <div class="relative mt-5 mx-auto max-w-md rounded-2xl overflow-hidden bg-bottle-dark aspect-[3/4]">
+      <video id="video" autoplay playsinline muted class="w-full h-full object-cover -scale-x-100"></video>
+      <div id="frame" class="absolute inset-3 rounded-xl border-4 border-white/40 transition-colors"></div>
+      <div id="count" class="absolute inset-0 flex items-center justify-center text-8xl font-bold text-white hidden"></div>
+    </div>
+    <p id="message" class="mt-5 inline-block bg-bottle text-cream text-lg font-semibold rounded-full px-6 py-2">Loading AI model…</p>
+    <p class="mt-3 text-xs text-bottle-dark/60">The photo is taken automatically when everything looks right.</p>
+  </section>
+
+  <!-- 5. Results -->
+  <section id="page-results" class="hidden">
+    <div class="text-center">
+      <p class="text-sm font-bold tracking-widest text-saffron">DONE</p>
+      <h1 class="font-display text-3xl font-bold text-bottle mt-1"><span class="who"></span>'s measurements</h1>
+    </div>
+    <div id="cards" class="mt-6 grid grid-cols-2 md:grid-cols-3 gap-4"></div>
+    <p class="mt-3 text-center text-xs text-bottle-dark/60">Chest, waist and hips are AI estimates from your two photos. Length is shoulder to knee.</p>
+    <h2 class="mt-8 font-display text-2xl font-bold text-bottle text-center">What would you like to do?</h2>
+    <div class="mt-4 grid md:grid-cols-2 gap-4">
+      <button id="go-darzi" class="text-left bg-bottle text-cream rounded-2xl p-6 hover:bg-bottle-dark">
+        <p class="text-xl font-bold">Send to my darzi</p><p class="text-sm opacity-80 mt-1">Get a measurement chart to share or print.</p></button>
+      <button id="go-brand" class="text-left bg-saffron text-white rounded-2xl p-6 hover:opacity-90">
+        <p class="text-xl font-bold">Find my brand size</p><p class="text-sm opacity-90 mt-1">See which size fits you in ready-to-wear.</p></button>
+    </div>
+  </section>
+
+  <!-- 6a. Darzi chart -->
+  <section id="page-darzi" class="hidden">
+    <div class="bg-white rounded-2xl shadow-sm p-6 md:p-8 max-w-md mx-auto">
+      <div class="flex items-center justify-between">
+        <h1 class="font-display text-2xl font-bold text-bottle">Measurement chart</h1>
+        <span class="font-display font-bold">Fit<span class="text-saffron">Naap</span></span>
+      </div>
+      <p class="text-sm text-bottle-dark/70 mt-1"><span class="who"></span> · for your darzi · inches</p>
+      <table id="darzi-table" class="w-full mt-5 text-lg"></table>
+    </div>
+    <div class="max-w-md mx-auto mt-5 grid grid-cols-2 gap-3">
+      <button onclick="window.print()" class="bg-bottle text-cream font-bold rounded-xl py-3">Print / Save PDF</button>
+      <a id="wa" target="_blank" class="text-center bg-green-600 text-white font-bold rounded-xl py-3">Share on WhatsApp</a>
+    </div>
+    <button class="back mx-auto block mt-4 text-sm underline">Back to results</button>
+  </section>
+
+  <!-- 6b. Brand size -->
+  <section id="page-brand" class="hidden">
+    <div class="bg-white rounded-2xl shadow-sm p-6 md:p-8 max-w-md mx-auto">
+      <h1 class="font-display text-2xl font-bold text-bottle">Find my brand size</h1>
+      <p class="text-sm text-bottle-dark/70 mt-1">Your chest: <b id="chest-val"></b> in</p>
+      <div class="mt-5 flex gap-3">
+        <select id="brand" class="flex-1 rounded-lg border border-bottle/30 p-3"></select>
+        <button id="check-size" class="bg-saffron text-white font-bold rounded-lg px-5">Check</button>
+      </div>
+      <div id="size-box" class="mt-6 rounded-2xl bg-bottle text-cream p-6 text-center hidden">
+        <p id="size-brand" class="text-sm opacity-80"></p>
+        <p id="size" class="font-display text-6xl font-bold mt-1"></p>
+        <p id="size-note" class="text-sm mt-2 opacity-90"></p>
+      </div>
+      <p class="mt-5 text-xs text-bottle-dark/60">Sample size charts. Replace them with real brand charts in the BRAND_CHARTS list.</p>
+    </div>
+    <button class="back mx-auto block mt-4 text-sm underline">Back to results</button>
+  </section>
+</main>
+<footer class="text-center text-xs text-bottle/60 py-4">Photos never leave your device and are never saved.</footer>
+<canvas id="canvas" class="hidden"></canvas>
+
+<script type="module">
+// FitNaap (browser version). The MediaPipe AI model runs inside the browser, so photos never leave the device.
+import { PoseLandmarker, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+
+const WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task';
+
+// MediaPipe body point numbers
+const NOSE = 0, L_SH = 11, R_SH = 12, L_EL = 13, R_EL = 14, L_WR = 15, R_WR = 16,
+      L_HIP = 23, R_HIP = 24, L_KNEE = 25, R_KNEE = 26, L_ANK = 27, R_ANK = 28;
+
+// Sample brand size charts (chest range in inches). Replace with real charts.
+const BRAND_CHARTS = {
+  'Sample Brand A': [['XS', 32, 34], ['S', 34, 36], ['M', 36, 38], ['L', 38, 41], ['XL', 41, 44]],
+  'Sample Brand B': [['S', 33, 35.5], ['M', 35.5, 38.5], ['L', 38.5, 41.5], ['XL', 41.5, 45]],
+};
+
+const $ = id => document.getElementById(id);
+const state = { name: 'Friend', heightCm: null, unit: 'ft', view: 'front', photos: {}, m: null };
+let landmarker = null;
+
+// ------------------------------------------------ page switching
+function show(page) {
+  document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
+  $('page-' + page).classList.remove('hidden');
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('.back').forEach(b => b.onclick = () => show('results'));
+
+// ------------------------------------------------ welcome + tips
+$('name-form').onsubmit = e => {
+  e.preventDefault();
+  state.name = $('name').value.trim().slice(0, 30) || 'Friend';
+  document.querySelectorAll('.who').forEach(el => el.textContent = state.name);
+  show('tips');
+};
+const TIPS = [
+  ['Wear fitted clothes', 'No loose kurta, dupatta, shawl or jacket.'],
+  ['Stand in good light', 'A bright room, no strong light behind you.'],
+  ['Use a plain background', 'A wall with nothing cluttered behind you.'],
+  ['Show your full body', 'Head to feet inside the camera.'],
+  ['Stand straight', 'Arms slightly away from your body, feet together.'],
+  ['Keep the camera still', 'Place it at chest height, or ask someone to hold it.'],
+  ['Two photos', 'First facing the camera, then sideways. The app will guide you.'],
+  ['Your privacy', 'Photos are processed on your device and never saved.'],
+];
+$('tips').innerHTML = TIPS.map(([t, d], i) => `<li class="flex gap-4"><span class="shrink-0 w-8 h-8 rounded-full bg-bottle text-cream flex items-center justify-center font-bold">${i + 1}</span><div><p class="font-semibold">${t}</p><p class="text-sm text-bottle-dark/70">${d}</p></div></li>`).join('');
+$('ready').onclick = () => show('height');
+
+// ------------------------------------------------ height
+function setUnit(u) {
+  state.unit = u;
+  $('ft-box').classList.toggle('hidden', u !== 'ft');
+  $('cm-box').classList.toggle('hidden', u !== 'cm');
+  $('unit-ft').className = `flex-1 rounded-lg border-2 py-2 ${u === 'ft' ? 'border-bottle bg-bottle-light' : 'border-bottle/20'}`;
+  $('unit-cm').className = `flex-1 rounded-lg border-2 py-2 ${u === 'cm' ? 'border-bottle bg-bottle-light' : 'border-bottle/20'}`;
+}
+$('unit-ft').onclick = () => setUnit('ft');
+$('unit-cm').onclick = () => setUnit('cm');
+$('height-next').onclick = () => {
+  const cm = state.unit === 'cm' ? parseFloat($('cm').value)
+    : ((parseFloat($('ft').value) || 0) * 12 + (parseFloat($('inch').value) || 0)) * 2.54;
+  if (!(cm >= 100 && cm <= 230)) { $('height-error').classList.remove('hidden'); return; }
+  state.heightCm = cm;
+  startCamera();
+};
+
+// ------------------------------------------------ AI model
+async function loadModel() {
+  const files = await FilesetResolver.forVisionTasks(WASM);
+  const opts = d => ({ baseOptions: { modelAssetPath: MODEL, delegate: d }, runningMode: 'IMAGE', numPoses: 1, outputSegmentationMasks: true });
+  try { return await PoseLandmarker.createFromOptions(files, opts('GPU')); }
+  catch { return await PoseLandmarker.createFromOptions(files, opts('CPU')); }
+}
+
+// Run MediaPipe on a canvas -> { lm: 33 body points, mask: body silhouette, w, h } or null
+function detect(canvas) {
+  const res = landmarker.detect(canvas);
+  if (!res.landmarks || !res.landmarks.length) { (res.segmentationMasks || []).forEach(m => m.close()); return null; }
+  let mask = null;
+  if (res.segmentationMasks && res.segmentationMasks.length) {
+    const mk = res.segmentationMasks[0];
+    mask = { data: mk.getAsFloat32Array().slice(), w: mk.width, h: mk.height };
+    res.segmentationMasks.forEach(m => m.close());
+  }
+  return { lm: res.landmarks[0], mask, w: canvas.width, h: canvas.height };
+}
+
+// ------------------------------------------------ live checks (same rules as the Python version)
+function brightness(ctx, w, h) {
+  const d = ctx.getImageData(0, 0, w, h).data;
+  let sum = 0, n = 0;
+  for (let i = 0; i < d.length; i += 16) { sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; n++; }
+  return sum / n;
+}
+
+function checkFrame(found, light, view) {
+  if (light < 60) return [false, 'Find more light'];
+  if (!found) return [false, "I can't see you. Step back so your whole body is in the frame"];
+  const lm = found.lm;
+  const seen = pts => pts.some(i => (lm[i].visibility ?? 1) > 0.5 && lm[i].y > 0 && lm[i].y < 1);
+  const head = [...Array(11).keys()];
+  const groups = view === 'front'
+    ? [[NOSE], [L_ANK], [R_ANK], [L_SH], [R_SH]]
+    : [head, [L_ANK, R_ANK], [L_SH, R_SH], [L_HIP, R_HIP]];
+  if (!groups.every(seen)) return [false, 'Step back, show your full body'];
+
+  const fill = Math.max(lm[L_ANK].y, lm[R_ANK].y) - lm[NOSE].y;
+  if (fill < 0.55) return [false, 'Come closer'];
+  if (fill > 0.85) return [false, 'Step back'];
+
+  const cx = (lm[L_SH].x + lm[R_SH].x) / 2;
+  if (cx < 0.35) return [false, 'Move a little to your left'];
+  if (cx > 0.65) return [false, 'Move a little to your right'];
+
+  const gap = Math.abs(lm[L_SH].x - lm[R_SH].x);
+  if (view === 'front') {
+    if (gap < 0.12) return [false, 'Face the camera'];
+    if (Math.abs(lm[L_WR].x - lm[L_HIP].x) < 0.03 || Math.abs(lm[R_WR].x - lm[R_HIP].x) < 0.03)
+      return [false, 'Keep your arms slightly away from your body'];
+  } else if (gap > 0.08) return [false, 'Turn sideways fully'];
+  return [true, 'Perfect, hold still'];
+}
+
+// ------------------------------------------------ camera, voice, auto-capture
+const video = $('video'), canvas = $('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
+let goodInARow = 0, busy = false, lastSpoken = '';
+
+function speak(text) {
+  if (text === lastSpoken || !window.speechSynthesis) return;
+  lastSpoken = text;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+}
+function say(text, ok) {
+  if (ok && text.startsWith('Perfect')) text = `Perfect, ${state.name}, hold still`;
+  $('message').textContent = text;
+  $('frame').classList.toggle('border-green-400', ok);
+  $('frame').classList.toggle('border-white/40', !ok);
+  speak(text);
+}
+function grab(width) {
+  canvas.width = width;
+  canvas.height = Math.round(video.videoHeight * width / video.videoWidth);
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+async function startCamera() {
+  show('camera');
+  say('Loading AI model…', false);
+  try {
+    if (!landmarker) landmarker = await loadModel();
+    video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 1280, height: 960 } });
+    await video.play();
+    say('Stand in front of the camera', false);
+    loop();
+  } catch (err) {
+    say('Please allow camera access, then refresh', false);
+    console.error(err);
+  }
+}
+
+function loop() {
+  if (!busy && video.videoWidth) {
+    const c = grab(320);
+    const [ok, msg] = checkFrame(detect(c), brightness(ctx, c.width, c.height), state.view);
+    say(msg, ok);
+    goodInARow = ok ? goodInARow + 1 : 0;
+    if (goodInARow >= 2) { countdownAndCapture(); }
+  }
+  if (!state.m) setTimeout(loop, 400);
+}
+
+async function countdownAndCapture() {
+  busy = true;
+  goodInARow = 0;
+  $('count').classList.remove('hidden');
+  for (const n of [3, 2, 1]) { $('count').textContent = n; speak(String(n)); await new Promise(r => setTimeout(r, 800)); }
+  $('count').classList.add('hidden');
+
+  const photo = detect(grab(960));
+  if (!photo || !photo.mask) { say('I lost you, please stand in the frame again', false); busy = false; return; }
+  state.photos[state.view] = photo;          // only body points + silhouette are kept, not the image
+
+  if (state.view === 'front') {
+    state.view = 'side';
+    $('step').textContent = 'PHOTO 2 OF 2 · SIDE';
+    $('cam-title').textContent = 'Now turn sideways';
+    say('Now turn to your side', false);
+    busy = false;
+  } else {
+    say('Measuring… please wait', true);
+    try {
+      state.m = measure(state.photos.front, state.photos.side, state.heightCm);
+      video.srcObject.getTracks().forEach(t => t.stop());
+      showResults();
+    } catch (e) {
+      alert(e.message);
+      state.view = 'front'; state.photos = {};
+      $('step').textContent = 'PHOTO 1 OF 2 · FRONT'; $('cam-title').textContent = 'Face the camera';
+      busy = false;
+    }
+  }
+}
+
+// ------------------------------------------------ measurements (same maths as the Python version)
+function bodyPixelHeight(mask) {
+  let top = -1, bottom = -1;
+  for (let y = 0; y < mask.h; y++) {
+    const row = mask.data.subarray(y * mask.w, (y + 1) * mask.w);
+    if (row.some(v => v > 0.5)) { if (top < 0) top = y; bottom = y; }
+  }
+  return top < 0 ? 0 : bottom - top;
+}
+
+function widthAt(mask, y) {
+  y = Math.min(Math.max(Math.round(y), 0), mask.h - 1);
+  const cols = [];
+  for (let x = 0; x < mask.w; x++) {
+    for (let yy = Math.max(0, y - 2); yy <= Math.min(mask.h - 1, y + 2); yy++) {
+      if (mask.data[yy * mask.w + x] > 0.5) { cols.push(x); break; }
+    }
+  }
+  // split into pieces (torso and arms) and keep the widest piece = torso
+  let best = 0, run = 0;
+  for (let i = 0; i < cols.length; i++) {
+    run = i > 0 && cols[i] - cols[i - 1] <= 3 ? run + 1 : 1;
+    best = Math.max(best, run);
+  }
+  return best;
+}
+
+const ellipse = (w, d) => { const a = w / 2, b = d / 2; return Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b))); };
+
+function measure(front, side, heightCm) {
+  const fpx = bodyPixelHeight(front.mask), spx = bodyPixelHeight(side.mask);
+  if (!fpx || !spx) throw new Error('Could not measure your height in the photos. Please retake them.');
+  const fs = heightCm / fpx, ss = heightCm / spx;
+  const P = i => [front.lm[i].x * front.w, front.lm[i].y * front.h];
+  const dist = (a, b) => Math.hypot(P(a)[0] - P(b)[0], P(a)[1] - P(b)[1]);
+  const mid = (a, b) => [(P(a)[0] + P(b)[0]) / 2, (P(a)[1] + P(b)[1]) / 2];
+
+  const shoulder = dist(L_SH, R_SH) * fs;
+  const sleeve = (dist(R_SH, R_EL) + dist(R_EL, R_WR)) * fs;
+  const sm = mid(L_SH, R_SH), km = mid(L_KNEE, R_KNEE);
+  const length = Math.hypot(km[0] - sm[0], km[1] - sm[1]) * fs;
+
+  const level = (p, frac) => {
+    const sY = (p.lm[L_SH].y + p.lm[R_SH].y) / 2 * p.mask.h, hY = (p.lm[L_HIP].y + p.lm[R_HIP].y) / 2 * p.mask.h;
+    return sY + (hY - sY) * frac;
+  };
+  const round = frac => ellipse(widthAt(front.mask, level(front, frac)) * fs, widthAt(side.mask, level(side, frac)) * ss);
+  const inch = cm => Math.round(cm / 2.54 * 10) / 10;
+  return { shoulder: inch(shoulder), sleeve: inch(sleeve), length: inch(length),
+           chest: inch(round(0.25)), waist: inch(round(0.75)), hips: inch(round(1.0)) };
+}
+
+// ------------------------------------------------ results, darzi, brand
+const LABELS = [['shoulder', 'Shoulder', 'تیرا'], ['sleeve', 'Sleeve', 'آستین'], ['length', 'Kameez length', 'لمبائی'],
+                ['chest', 'Chest', 'چھاتی'], ['waist', 'Waist', 'کمر'], ['hips', 'Hips', 'ہپ']];
+function showResults() {
+  const m = state.m;
+  $('cards').innerHTML = LABELS.map(([k, en]) => `<div class="bg-white rounded-2xl shadow-sm p-5 text-center"><p class="text-sm text-bottle-dark/70">${en}</p><p class="font-display text-3xl font-bold text-bottle">${m[k]}<span class="text-base"> in</span></p></div>`).join('');
+  $('darzi-table').innerHTML = LABELS.map(([k, en, ur]) => `<tr class="border-b border-bottle/10"><td class="py-3">${en}</td><td class="py-3 text-right" dir="rtl">${ur}</td><td class="py-3 text-right font-bold w-20">${m[k]}"</td></tr>`).join('');
+  const text = `FitNaap measurements for ${state.name} (inches)\n` + LABELS.map(([k, en]) => `${en}: ${m[k]}`).join('\n');
+  $('wa').href = 'https://wa.me/?text=' + encodeURIComponent(text);
+  $('chest-val').textContent = m.chest;
+  $('brand').innerHTML = Object.keys(BRAND_CHARTS).map(b => `<option>${b}</option>`).join('');
+  show('results');
+}
+$('go-darzi').onclick = () => show('darzi');
+$('go-brand').onclick = () => show('brand');
+$('check-size').onclick = () => {
+  const b = $('brand').value, chart = BRAND_CHARTS[b], c = state.m.chest;
+  let size = chart.find(([, lo, hi]) => c >= lo && c <= hi), note = 'Fits your chest measurement.';
+  if (!size) {
+    size = c < chart[0][1] ? chart[0] : chart[chart.length - 1];
+    note = c < chart[0][1] ? 'Smallest size available; it may be a little loose.' : 'Largest size available; it may be a little tight.';
+  }
+  $('size-brand').textContent = b; $('size').textContent = size[0]; $('size-note').textContent = note;
+  $('size-box').classList.remove('hidden');
+};
+</script>
+</body>
+</html>
