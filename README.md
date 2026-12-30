@@ -44,6 +44,9 @@ ai/sizing.py         Brand size matching (pandas)
 data/brand_sizes.csv Brand size charts
 templates/           HTML pages
 static/capture.js    Camera, live + voice guidance, auto-capture
+index.html           Browser version for GitHub Pages: same models, no server needed
+static/web_models.js Our trained models running in the browser
+export_web_models.py Creates models/web_models.json from the trained models
 Dockerfile           Deployment on Hugging Face Spaces
 ```
 

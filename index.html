@@ -49,8 +49,8 @@
   <!-- 3. Height -->
   <section id="page-height" class="hidden">
     <div class="bg-white rounded-2xl shadow-sm p-6 md:p-8 max-w-md mx-auto">
-      <h1 class="font-display text-3xl font-bold text-bottle">Your height</h1>
-      <p class="mt-2 text-sm text-bottle-dark/70">FitNaap uses your height to turn the photo into real inches.</p>
+      <h1 class="font-display text-3xl font-bold text-bottle">About you</h1>
+      <p class="mt-2 text-sm text-bottle-dark/70">FitNaap uses your height to turn the photo into real inches. Weight and gender are used by our trained AI models.</p>
       <p id="height-error" class="mt-4 text-red-700 text-sm hidden">Please enter a valid height.</p>
       <div class="mt-6 flex gap-2">
         <button id="unit-ft" class="flex-1 rounded-lg border-2 border-bottle bg-bottle-light py-2">Feet + inches</button>
@@ -62,6 +62,14 @@
       </div>
       <div id="cm-box" class="mt-5 hidden">
         <input id="cm" type="number" min="100" max="230" placeholder="e.g. 165" class="w-full rounded-lg border border-bottle/30 p-3">
+      </div>
+      <div class="mt-5 flex gap-3">
+        <label class="w-1/2 text-sm font-semibold">Weight (kg)
+          <input id="weight" type="number" min="30" max="200" step="0.1" placeholder="e.g. 65" class="mt-1 w-full rounded-lg border border-bottle/30 p-3 font-normal"></label>
+        <label class="w-1/2 text-sm font-semibold">Gender
+          <select id="gender" class="mt-1 w-full rounded-lg border border-bottle/30 p-3 font-normal">
+            <option value="">Choose</option><option value="male">Male</option><option value="female">Female</option>
+          </select></label>
       </div>
       <button id="height-next" class="mt-5 w-full bg-bottle hover:bg-bottle-dark text-cream font-bold rounded-xl py-3">Next: take photos</button>
       <div class="mt-6 rounded-xl bg-cream p-4 text-sm">
@@ -93,7 +101,21 @@
       <h1 class="font-display text-3xl font-bold text-bottle mt-1"><span class="who"></span>'s measurements</h1>
     </div>
     <div id="cards" class="mt-6 grid grid-cols-2 md:grid-cols-3 gap-4"></div>
-    <p class="mt-3 text-center text-xs text-bottle-dark/60">Chest, waist and hips are AI estimates from your two photos. Length is shoulder to knee.</p>
+    <p id="result-note" class="mt-3 text-center text-xs text-bottle-dark/60"></p>
+    <div class="mt-8 bg-white rounded-2xl shadow-sm p-6 overflow-x-auto">
+      <h2 class="font-display text-2xl font-bold text-bottle">Compare the models</h2>
+      <p class="text-sm text-bottle-dark/70 mt-1">All values in inches. Check them against a tape measure.</p>
+      <table class="w-full mt-4 text-right">
+        <thead><tr class="border-b-2 border-bottle/20 text-sm align-bottom">
+          <th class="py-2 text-left">Measurement</th>
+          <th class="py-2 pl-3">Camera<br><span class="font-normal">MediaPipe + geometry</span></th>
+          <th class="py-2 pl-3">Random forest<br><span class="font-normal">ANSUR II</span></th>
+          <th class="py-2 pl-3 text-saffron">Ridge regression<br><span class="font-normal">BodyM</span></th>
+        </tr></thead>
+        <tbody id="compare"></tbody>
+      </table>
+      <p class="mt-3 text-xs text-bottle-dark/60">* Before the darzi correction. BodyM measures shoulder and sleeve in its own way, so its numbers usually come out smaller than a darzi's tape.</p>
+    </div>
     <h2 class="mt-8 font-display text-2xl font-bold text-bottle text-center">What would you like to do?</h2>
     <div class="mt-4 grid md:grid-cols-2 gap-4">
       <button id="go-darzi" class="text-left bg-bottle text-cream rounded-2xl p-6 hover:bg-bottle-dark">
@@ -145,6 +167,7 @@
 <script type="module">
 // FitNaap (browser version). The MediaPipe AI model runs inside the browser, so photos never leave the device.
 import { PoseLandmarker, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+import { loadModels, estimate, firstModel, finalSizes } from './static/web_models.js';
 
 const WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task';
@@ -207,8 +230,14 @@ $('unit-cm').onclick = () => setUnit('cm');
 $('height-next').onclick = () => {
   const cm = state.unit === 'cm' ? parseFloat($('cm').value)
     : ((parseFloat($('ft').value) || 0) * 12 + (parseFloat($('inch').value) || 0)) * 2.54;
-  if (!(cm >= 100 && cm <= 230)) { $('height-error').classList.remove('hidden'); return; }
-  state.heightCm = cm;
+  const kg = parseFloat($('weight').value), gender = $('gender').value;
+  const problem = !(cm >= 100 && cm <= 230) ? 'Please enter a valid height.'
+    : !(kg >= 30 && kg <= 200) ? 'Please enter a valid weight in kg.'
+    : !gender ? 'Please choose male or female.' : '';
+  $('height-error').textContent = problem;
+  $('height-error').classList.toggle('hidden', !problem);
+  if (problem) return;
+  state.heightCm = Math.round(cm * 10) / 10; state.weightKg = kg; state.isMale = gender === 'male';
   startCamera();
 };
 
@@ -241,6 +270,20 @@ function brightness(ctx, w, h) {
   return sum / n;
 }
 
+// [top, bottom]: does the body outline reach the top / bottom edge? (rows with a few stray pixels are ignored)
+function touchesEdge(mask) {
+  const margin = Math.max(1, Math.floor(mask.h * 0.01)), enough = Math.max(2, mask.w * 0.01);
+  const filled = (from, to) => {
+    for (let y = from; y < to; y++) {
+      let n = 0;
+      for (let x = 0; x < mask.w; x++) if (mask.data[y * mask.w + x] > 0.5) n++;
+      if (n >= enough) return true;
+    }
+    return false;
+  };
+  return [filled(0, margin), filled(mask.h - margin, mask.h)];
+}
+
 function checkFrame(found, light, view) {
   if (light < 25) return [false, 'Too dark even after brightening. Find more light'];  // very dark only
   if (!found) return [false, "I can't see you. Step back so your whole body is in the frame"];
@@ -260,12 +303,22 @@ function checkFrame(found, light, view) {
   if (cx < 0.25) return [false, 'Move a little to your left'];
   if (cx > 0.75) return [false, 'Move a little to your right'];
 
-  const gap = Math.abs(lm[L_SH].x - lm[R_SH].x);
+  // a cut-off head or feet makes every measurement wrong
+  if (found.mask) {
+    const [headCut, feetCut] = touchesEdge(found.mask);
+    if (headCut && feetCut) return [false, 'Step back'];
+    if (headCut) return [false, 'Leave some space above your head'];
+    if (feetCut) return [false, 'Leave some space below your feet'];
+  }
+
+  // compare with the body's height, so phones and wide laptop webcams behave the same
+  const across = (a, b) => Math.abs(lm[a].x - lm[b].x) * found.w / (fill * found.h);
+  const gap = across(L_SH, R_SH);
   if (view === 'front') {
-    if (gap < 0.08) return [false, 'Face the camera'];
-    if (Math.abs(lm[L_WR].x - lm[L_HIP].x) < 0.015 || Math.abs(lm[R_WR].x - lm[R_HIP].x) < 0.015)
+    if (gap < 0.09) return [false, 'Face the camera'];
+    if (across(L_WR, L_HIP) < 0.016 || across(R_WR, R_HIP) < 0.016)
       return [false, 'Keep your arms slightly away from your body'];
-  } else if (gap > 0.12) return [false, 'Turn sideways fully'];
+  } else if (gap > 0.13) return [false, 'Turn sideways fully'];
   return [true, 'Perfect, hold still'];
 }
 
@@ -308,7 +361,14 @@ async function startCamera() {
   show('camera');
   say('Loading AI model…', false);
   try {
-    if (!landmarker) landmarker = await loadModel();
+    try {
+      await loadModels('./models/web_models.json');
+      if (!landmarker) landmarker = await loadModel();
+    } catch (err) {
+      console.error(err);
+      say('Could not load the AI models. Check your internet and refresh', false);
+      return;
+    }
     video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 1280, height: 960 } });
     await video.play();
     say('Stand in front of the camera', false);
@@ -383,6 +443,9 @@ async function countdownAndCapture(manual) {
     say('Measuring… please wait', true);
     try {
       state.m = measure(state.photos.front, state.photos.side, state.heightCm);
+      state.model = estimate(state.photos.front.mask, state.photos.side.mask, state.heightCm, state.weightKg, state.isMale);
+      state.first = firstModel(state.heightCm, state.weightKg, state.isMale);
+      state.sizes = finalSizes(state.m, state.model);
       video.srcObject.getTracks().forEach(t => t.stop());
       showResults();
     } catch (e) {
@@ -457,7 +520,12 @@ function measure(front, side, heightCm) {
 const LABELS = [['shoulder', 'Shoulder', 'تیرا'], ['sleeve', 'Sleeve', 'آستین'], ['length', 'Kameez length', 'لمبائی'],
                 ['chest', 'Chest', 'چھاتی'], ['waist', 'Waist', 'کمر'], ['hips', 'Hips', 'ہپ']];
 function showResults() {
-  const m = state.m;
+  const m = state.sizes;
+  $('result-note').textContent = 'AI estimates, not exact tape measurements. All except length come from our trained model, using your '
+    + (state.model.usedPhotos ? 'body outline, height, weight and gender' : 'height, weight and gender (the body outline was not clear enough to use)')
+    + '. Shoulder and sleeve include a darzi correction calibrated on 1 person. Length (shoulder to knee) comes from the camera.';
+  $('compare').innerHTML = [['chest', 'Chest'], ['waist', 'Waist'], ['hips', 'Hips'], ['shoulder', 'Shoulder *'], ['sleeve', 'Sleeve *']]
+    .map(([k, label]) => `<tr class="border-b border-bottle/10"><td class="py-2 text-left">${label}</td><td class="py-2 pl-3">${state.m[k]}</td><td class="py-2 pl-3">${state.first[k] ?? '–'}</td><td class="py-2 pl-3 font-bold text-saffron">${state.model[k]}</td></tr>`).join('');
   $('cards').innerHTML = LABELS.map(([k, en]) => `<div class="bg-white rounded-2xl shadow-sm p-5 text-center"><p class="text-sm text-bottle-dark/70">${en}</p><p class="font-display text-3xl font-bold text-bottle">${m[k]}<span class="text-base"> in</span></p></div>`).join('');
   $('darzi-table').innerHTML = LABELS.map(([k, en, ur]) => `<tr class="border-b border-bottle/10"><td class="py-3">${en}</td><td class="py-3 text-right" dir="rtl">${ur}</td><td class="py-3 text-right font-bold w-20">${m[k]}"</td></tr>`).join('');
   const text = `FitNaap measurements for ${state.name} (inches)\n` + LABELS.map(([k, en]) => `${en}: ${m[k]}`).join('\n');
@@ -469,14 +537,14 @@ function showResults() {
 $('go-darzi').onclick = () => show('darzi');
 $('go-brand').onclick = () => show('brand');
 $('check-size').onclick = () => {
-  const b = $('brand').value, chart = BRAND_CHARTS[b], c = state.m.chest;
+  const b = $('brand').value, chart = BRAND_CHARTS[b], c = state.sizes.chest;
   // smallest size whose full garment chest (2 x flat chest) leaves enough room around the body
   let size = chart.find(([, flat]) => flat * 2 - c >= EASE);
   let note;
   if (size) {
     const room = Math.round((size[1] * 2 - c) * 10) / 10;
     note = `About ${room} inches of room around the chest.`;
-    const sh = state.m.shoulder - size[2];
+    const sh = state.sizes.shoulder - size[2];
     if (sh > 0.5) note += ' Shoulders may feel a little tight.';
     else if (sh < -1) note += ' Shoulders may be a little wide.';
   } else {
