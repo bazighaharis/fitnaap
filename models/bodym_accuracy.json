@@ -1,0 +1,119 @@
+{
+  "best": "ridge, plus outlines",
+  "cross_validation_error_in": {
+    "ridge, height+weight+gender": {
+      "chest": 1.18,
+      "waist": 1.4,
+      "hips": 0.88,
+      "shoulder": 0.3,
+      "sleeve": 0.42
+    },
+    "forest, height+weight+gender": {
+      "chest": 1.2,
+      "waist": 1.48,
+      "hips": 0.91,
+      "shoulder": 0.31,
+      "sleeve": 0.44
+    },
+    "ridge, plus outlines": {
+      "chest": 0.93,
+      "waist": 1.09,
+      "hips": 0.65,
+      "shoulder": 0.26,
+      "sleeve": 0.4
+    },
+    "forest, plus outlines": {
+      "chest": 0.97,
+      "waist": 1.01,
+      "hips": 0.74,
+      "shoulder": 0.31,
+      "sleeve": 0.54
+    }
+  },
+  "test_error_in": {
+    "testA": {
+      "ridge, height+weight+gender": {
+        "chest": 1.17,
+        "waist": 1.27,
+        "hips": 0.81,
+        "shoulder": 0.3,
+        "sleeve": 0.44
+      },
+      "forest, height+weight+gender": {
+        "chest": 1.23,
+        "waist": 1.27,
+        "hips": 0.9,
+        "shoulder": 0.3,
+        "sleeve": 0.48
+      },
+      "ridge, plus outlines": {
+        "chest": 0.96,
+        "waist": 0.98,
+        "hips": 0.57,
+        "shoulder": 0.25,
+        "sleeve": 0.43
+      },
+      "forest, plus outlines": {
+        "chest": 1.04,
+        "waist": 0.97,
+        "hips": 0.68,
+        "shoulder": 0.3,
+        "sleeve": 0.58
+      },
+      "best + safety rule (used in the app)": {
+        "chest": 0.93,
+        "waist": 0.96,
+        "hips": 0.56,
+        "shoulder": 0.25,
+        "sleeve": 0.43
+      },
+      "first model (ANSUR II)": {
+        "chest": 1.65,
+        "waist": 1.11,
+        "hips": 1.2
+      }
+    },
+    "testB": {
+      "ridge, height+weight+gender": {
+        "chest": 1.31,
+        "waist": 1.4,
+        "hips": 0.96,
+        "shoulder": 0.33,
+        "sleeve": 0.47
+      },
+      "forest, height+weight+gender": {
+        "chest": 1.34,
+        "waist": 1.48,
+        "hips": 1.02,
+        "shoulder": 0.33,
+        "sleeve": 0.49
+      },
+      "ridge, plus outlines": {
+        "chest": 1.18,
+        "waist": 1.49,
+        "hips": 0.95,
+        "shoulder": 0.31,
+        "sleeve": 0.48
+      },
+      "forest, plus outlines": {
+        "chest": 1.26,
+        "waist": 1.38,
+        "hips": 0.94,
+        "shoulder": 0.35,
+        "sleeve": 0.54
+      },
+      "best + safety rule (used in the app)": {
+        "chest": 1.12,
+        "waist": 1.35,
+        "hips": 0.85,
+        "shoulder": 0.3,
+        "sleeve": 0.47
+      },
+      "first model (ANSUR II)": {
+        "chest": 1.69,
+        "waist": 1.57,
+        "hips": 1.51
+      }
+    }
+  }
+}

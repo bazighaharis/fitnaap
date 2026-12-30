@@ -49,6 +49,10 @@ async function checkLoop() {
       goodInARow = res.ok ? goodInARow + 1 : 0;
       if (goodInARow >= 2) await countdownAndCapture();
     } catch (e) {
+      // Also reached when the capture or measuring request fails: start checking again
+      busy = false;
+      goodInARow = 0;
+      countBox.classList.add('hidden');
       say('Connection problem, retrying…', false);
     }
   }

@@ -13,8 +13,31 @@
   </div>
   {% endfor %}
 </section>
-<p class="mt-3 text-center text-xs text-bottle-dark/60">Chest, waist and hips are AI estimates from your two photos. Length is shoulder to knee.</p>
+<p class="mt-3 text-center text-xs text-bottle-dark/60">AI estimates, not exact tape measurements. All except length come from our trained model, using your {% if model.used_photos %}body outline, height, weight and gender{% else %}height, weight and gender (the body outline was not clear enough to use){% endif %}. Shoulder and sleeve include a darzi correction calibrated on 1 person. Length (shoulder to knee) comes from the camera.</p>
 
+{% if model and first %}
+<section class="mt-8 bg-white rounded-2xl shadow-sm p-6 overflow-x-auto">
+  <h2 class="font-display text-2xl font-bold text-bottle">Compare the models</h2>
+  <p class="text-sm text-bottle-dark/70 mt-1">All values in inches. Check them against a tape measure.</p>
+  <table class="w-full mt-4 text-right">
+    <tr class="border-b-2 border-bottle/20 text-sm align-bottom">
+      <th class="py-2 text-left">Measurement</th>
+      <th class="py-2 pl-3">Camera<br><span class="font-normal">MediaPipe + geometry</span></th>
+      <th class="py-2 pl-3">Random forest<br><span class="font-normal">ANSUR II</span></th>
+      <th class="py-2 pl-3 text-saffron">Ridge regression<br><span class="font-normal">BodyM</span></th>
+    </tr>
+    {% for key, label in [("chest","Chest"),("waist","Waist"),("hips","Hips"),("shoulder","Shoulder *"),("sleeve","Sleeve *")] %}
+    <tr class="border-b border-bottle/10">
+      <td class="py-2 text-left">{{ label }}</td>
+      <td class="py-2 pl-3">{{ camera[key] }}</td>
+      <td class="py-2 pl-3">{{ first.get(key, "–") }}</td>
+      <td class="py-2 pl-3 font-bold text-saffron">{{ model[key] }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="mt-3 text-xs text-bottle-dark/60">* Before the darzi correction. The camera measures between joint centres and BodyM uses its own definition, so both usually come out smaller than a darzi's tape.</p>
+</section>
+{% endif %}
 <section class="mt-8">
   <h2 class="font-display text-2xl font-bold text-bottle text-center">What would you like to do?</h2>
   <div class="mt-4 grid md:grid-cols-2 gap-4">

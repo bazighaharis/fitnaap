@@ -34,7 +34,10 @@ def _load_model():
     if not MODEL_PATH.exists():
         MODEL_PATH.parent.mkdir(exist_ok=True)
         print("Downloading MediaPipe pose model (first run only)...")
-        urllib.request.urlretrieve(MODEL_URL, MODEL_PATH)
+        # Download under a temporary name, so an interrupted download is never used
+        partial = MODEL_PATH.with_suffix(".part")
+        urllib.request.urlretrieve(MODEL_URL, partial)
+        partial.replace(MODEL_PATH)
     options = mp_vision.PoseLandmarkerOptions(
         base_options=BaseOptions(model_asset_path=str(MODEL_PATH)),
         running_mode=mp_vision.RunningMode.IMAGE,
@@ -62,7 +65,10 @@ CM_PER_INCH = 2.54
 # ---------------------------------------------------------------- helpers
 
 def decode_image(file_bytes):
-    """Turn uploaded JPEG bytes into an OpenCV image (kept in memory only)."""
+    """Turn uploaded JPEG bytes into an OpenCV image (kept in memory only).
+    Returns None if the bytes are not a readable image."""
+    if not file_bytes:
+        return None
     array = np.frombuffer(file_bytes, dtype=np.uint8)
     return cv2.imdecode(array, cv2.IMREAD_COLOR)
 
@@ -86,11 +92,18 @@ def _point(landmarks, index, width, height):
     return np.array([lm.x * width, lm.y * height])
 
 
-def blur_face(image):
-    """Blur the head area so no face is ever kept, even in memory."""
-    landmarks, _ = _detect(image)
+def read_body(image):
+    """Find the body in a photo. Do this BEFORE blurring, so the outline is exact.
+    Returns the body points, outline and image size, or None if nobody is found."""
+    landmarks, mask = _detect(image)
     if landmarks is None:
-        return image
+        return None
+    height, width = image.shape[:2]
+    return {"landmarks": landmarks, "mask": mask, "height": height, "width": width}
+
+
+def blur_face(image, landmarks):
+    """Blur the head area so no face is ever kept, even in memory."""
     h, w = image.shape[:2]
     face_points = np.array([[landmarks[i].x * w, landmarks[i].y * h] for i in range(0, 11)])
     x1, y1 = face_points.min(axis=0)
@@ -105,10 +118,20 @@ def blur_face(image):
 
 # ---------------------------------------------------------------- live guidance
 
-def check_frame(image, view):
+def _touches_edge(mask):
+    """(top, bottom): does the body outline reach the top / bottom edge of the image?"""
+    # Ignore rows with only a few stray pixels
+    rows = np.where(mask.sum(axis=1) >= max(2, mask.shape[1] * 0.01))[0]
+    if len(rows) == 0:
+        return False, False
+    margin = mask.shape[0] * 0.01
+    return bool(rows[0] < margin), bool(rows[-1] >= mask.shape[0] - margin)
+
+
+def check_frame(image, view, body=None):
     """
     Decide if this frame is good enough to take the photo.
-    view = "front" or "side".
+    view = "front" or "side". body = result of read_body(), if already known.
     Returns (ok: bool, message: str).
     """
     if image is None:
@@ -120,9 +143,10 @@ def check_frame(image, view):
         return False, "Find more light"
 
     # 2. Is there a person? (MediaPipe)
-    lm, _ = _detect(image)
-    if lm is None:
+    body = body or read_body(image)
+    if body is None:
         return False, "I can't see you. Step back so your whole body is in the frame"
+    lm, mask = body["landmarks"], body["mask"]
 
     # 3. Full body visible? head and both feet must be seen
     def seen(*points):
@@ -134,6 +158,13 @@ def check_frame(image, view):
     else:  # side: either the left or the right side of the body may face the camera
         needed = [tuple(range(11)), (L_ANKLE, R_ANKLE), (L_SHOULDER, R_SHOULDER), (L_HIP, R_HIP)]
     if not all(seen(*group) for group in needed):
+        # Say which part is missing, so the user knows what to change
+        head_ok = seen(NOSE) if view == "front" else seen(*range(11))
+        feet_ok = (seen(L_ANKLE) and seen(R_ANKLE)) if view == "front" else seen(L_ANKLE, R_ANKLE)
+        if head_ok and not feet_ok:
+            return False, "I can't see your feet. Step back or tilt the camera down"
+        if feet_ok and not head_ok:
+            return False, "I can't see your head. Step back or tilt the camera up"
         return False, "Step back, show your full body"
 
     # 4. Distance: how much of the frame height the body fills
@@ -145,6 +176,17 @@ def check_frame(image, view):
     if body_fill > 0.85:
         return False, "Step back"
 
+    # The whole outline must be inside the photo: a cut-off head or feet makes
+    # the body look shorter, and then every measurement comes out too big
+    if mask is not None:
+        head_cut, feet_cut = _touches_edge(mask)
+        if head_cut and feet_cut:
+            return False, "Step back"
+        if head_cut:
+            return False, "Leave some space above your head"
+        if feet_cut:
+            return False, "Leave some space below your feet"
+
     # 5. Centred?
     centre_x = (lm[L_SHOULDER].x + lm[R_SHOULDER].x) / 2
     if centre_x < 0.35:
@@ -153,15 +195,20 @@ def check_frame(image, view):
         return False, "Move a little to your right"
 
     # 6. Pose for each view
-    shoulder_gap = abs(lm[L_SHOULDER].x - lm[R_SHOULDER].x)
+    # Sideways distances are compared with the body's height (nose to ankles), not with
+    # the picture width, so phones (tall) and laptop webcams (wide) give the same answer
+    def gap(a, b):
+        return abs(lm[a].x - lm[b].x) * body["width"] / (body_fill * body["height"])
+
+    shoulder_gap = gap(L_SHOULDER, R_SHOULDER)
     if view == "front":
-        if shoulder_gap < 0.12:
+        if shoulder_gap < 0.14:
             return False, "Face the camera"
         # arms slightly away from the body: wrists outside the hips
-        if abs(lm[L_WRIST].x - lm[L_HIP].x) < 0.03 or abs(lm[R_WRIST].x - lm[R_HIP].x) < 0.03:
+        if gap(L_WRIST, L_HIP) < 0.03 or gap(R_WRIST, R_HIP) < 0.03:
             return False, "Keep your arms slightly away from your body"
     else:
-        if shoulder_gap > 0.08:
+        if shoulder_gap > 0.09:
             return False, "Turn sideways fully"
 
     return True, "Perfect, hold still"
@@ -192,17 +239,15 @@ def _ellipse_circumference(width, depth):
     return math.pi * (3 * (a + b) - math.sqrt((3 * a + b) * (a + 3 * b)))
 
 
-def measure(front_img, side_img, height_cm):
+def measure(front, side, height_cm):
     """
+    front, side = results of read_body() for the two photos.
     Returns a dict of measurements in inches, or raises ValueError with a message.
     """
-    flm, fmask = _detect(front_img)
-    slm, smask = _detect(side_img)
-    if flm is None or slm is None:
-        raise ValueError("Could not find your body in one of the photos. Please retake them.")
-
-    fh, fw = front_img.shape[:2]
-    sh, sw = side_img.shape[:2]
+    flm, fmask = front["landmarks"], front["mask"]
+    slm, smask = side["landmarks"], side["mask"]
+    fh, fw = front["height"], front["width"]
+    sh = side["height"]
     if fmask is None or smask is None:
         raise ValueError("Could not read your body outline. Please retake the photos.")
 
@@ -246,9 +291,3 @@ def measure(front_img, side_img, height_cm):
         "waist": to_in(rounds["waist"]),
         "hips": to_in(rounds["hips"]),
     }
-
-
-def has_body(image):
-    """True if MediaPipe can find a person in this photo."""
-    lm, _ = _detect(image)
-    return lm is not None

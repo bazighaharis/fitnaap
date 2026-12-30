@@ -1,0 +1,27 @@
+{
+  "best_model": "Random forest",
+  "trained_on": 4854,
+  "tested_on": 1214,
+  "cross_validation_error_in": {
+    "Always guess the average": 3.084,
+    "Linear regression": 1.149,
+    "Random forest": 1.147
+  },
+  "test_results": {
+    "chest": {
+      "average_error_in": 1.14,
+      "within_2_in_percent": 84.6,
+      "r2": 0.863
+    },
+    "waist": {
+      "average_error_in": 1.45,
+      "within_2_in_percent": 74.3,
+      "r2": 0.835
+    },
+    "hips": {
+      "average_error_in": 0.85,
+      "within_2_in_percent": 94.7,
+      "r2": 0.87
+    }
+  }
+}
