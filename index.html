@@ -82,6 +82,8 @@
     </div>
     <p id="message" class="mt-5 inline-block bg-bottle text-cream text-lg font-semibold rounded-full px-6 py-2">Loading AI model…</p>
     <p class="mt-3 text-xs text-bottle-dark/60">The photo is taken automatically when everything looks right.</p>
+    <button id="manual" class="mt-4 block mx-auto bg-saffron text-white font-bold rounded-xl px-6 py-3">Take photo now 📸</button>
+    <p class="mt-1 text-xs text-bottle-dark/60">Stuck? Stand in position and tap to start the 3-2-1 countdown.</p>
   </section>
 
   <!-- 5. Results -->
@@ -132,7 +134,7 @@
         <p id="size" class="font-display text-6xl font-bold mt-1"></p>
         <p id="size-note" class="text-sm mt-2 opacity-90"></p>
       </div>
-      <p class="mt-5 text-xs text-bottle-dark/60">Sample size charts. Replace them with real brand charts in the BRAND_CHARTS list.</p>
+      <p class="mt-5 text-xs text-bottle-dark/60">Based on Khaadi and Saya women's shirt size guides. Sizes can differ between articles, so check the product's own chart too.</p>
     </div>
     <button class="back mx-auto block mt-4 text-sm underline">Back to results</button>
   </section>
@@ -151,11 +153,14 @@ const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/p
 const NOSE = 0, L_SH = 11, R_SH = 12, L_EL = 13, R_EL = 14, L_WR = 15, R_WR = 16,
       L_HIP = 23, R_HIP = 24, L_KNEE = 25, R_KNEE = 26, L_ANK = 27, R_ANK = 28;
 
-// Sample brand size charts (chest range in inches). Replace with real charts.
+// Brand size charts (women's shirts), copied from the brands' own size guides.
+// These are GARMENT measurements in inches: chest is measured flat across (half of the full round),
+// shoulder is seam to seam. Format: [size, flat chest, shoulder]
 const BRAND_CHARTS = {
-  'Sample Brand A': [['XS', 32, 34], ['S', 34, 36], ['M', 36, 38], ['L', 38, 41], ['XL', 41, 44]],
-  'Sample Brand B': [['S', 33, 35.5], ['M', 35.5, 38.5], ['L', 38.5, 41.5], ['XL', 41.5, 45]],
+  'Khaadi': [['XS', 18, 13.5], ['S', 19, 14], ['M', 20, 14.5], ['L', 22, 15], ['XL', 24, 16]],
+  'Saya':   [['XS', 20.5, 15], ['S', 21.5, 15.5], ['M', 22.5, 16], ['L', 23.5, 16.5], ['XL', 25, 17]],
 };
+const EASE = 2; // a shirt should be at least 2 inches bigger than the body around the chest
 
 const $ = id => document.getElementById(id);
 const state = { name: 'Friend', heightCm: null, unit: 'ft', view: 'front', photos: {}, m: null };
@@ -237,7 +242,7 @@ function brightness(ctx, w, h) {
 }
 
 function checkFrame(found, light, view) {
-  if (light < 60) return [false, 'Find more light'];
+  if (light < 45) return [false, 'Find more light'];
   if (!found) return [false, "I can't see you. Step back so your whole body is in the frame"];
   const lm = found.lm;
   const seen = pts => pts.some(i => (lm[i].visibility ?? 1) > 0.5 && lm[i].y > 0 && lm[i].y < 1);
@@ -248,19 +253,19 @@ function checkFrame(found, light, view) {
   if (!groups.every(seen)) return [false, 'Step back, show your full body'];
 
   const fill = Math.max(lm[L_ANK].y, lm[R_ANK].y) - lm[NOSE].y;
-  if (fill < 0.55) return [false, 'Come closer'];
-  if (fill > 0.85) return [false, 'Step back'];
+  if (fill < 0.45) return [false, 'Come closer'];
+  if (fill > 0.92) return [false, 'Step back'];
 
   const cx = (lm[L_SH].x + lm[R_SH].x) / 2;
-  if (cx < 0.35) return [false, 'Move a little to your left'];
-  if (cx > 0.65) return [false, 'Move a little to your right'];
+  if (cx < 0.25) return [false, 'Move a little to your left'];
+  if (cx > 0.75) return [false, 'Move a little to your right'];
 
   const gap = Math.abs(lm[L_SH].x - lm[R_SH].x);
   if (view === 'front') {
-    if (gap < 0.12) return [false, 'Face the camera'];
-    if (Math.abs(lm[L_WR].x - lm[L_HIP].x) < 0.03 || Math.abs(lm[R_WR].x - lm[R_HIP].x) < 0.03)
+    if (gap < 0.08) return [false, 'Face the camera'];
+    if (Math.abs(lm[L_WR].x - lm[L_HIP].x) < 0.015 || Math.abs(lm[R_WR].x - lm[R_HIP].x) < 0.015)
       return [false, 'Keep your arms slightly away from your body'];
-  } else if (gap > 0.08) return [false, 'Turn sideways fully'];
+  } else if (gap > 0.12) return [false, 'Turn sideways fully'];
   return [true, 'Perfect, hold still'];
 }
 
@@ -313,6 +318,8 @@ function loop() {
   }
   if (!state.m) setTimeout(loop, 400);
 }
+
+$('manual').onclick = () => { if (!busy && video.videoWidth) countdownAndCapture(); };
 
 async function countdownAndCapture() {
   busy = true;
@@ -383,8 +390,14 @@ function measure(front, side, heightCm) {
   const dist = (a, b) => Math.hypot(P(a)[0] - P(b)[0], P(a)[1] - P(b)[1]);
   const mid = (a, b) => [(P(a)[0] + P(b)[0]) / 2, (P(a)[1] + P(b)[1]) / 2];
 
-  const shoulder = dist(L_SH, R_SH) * fs;
-  const sleeve = (dist(R_SH, R_EL) + dist(R_EL, R_WR)) * fs;
+  // Shoulder: the AI's shoulder points sit at the joints, but a darzi measures edge to edge,
+  // so measure the body outline's width at shoulder height (never less than the joint distance).
+  const shoulderY = (front.lm[L_SH].y + front.lm[R_SH].y) / 2 * front.mask.h;
+  const jointPx = dist(L_SH, R_SH);
+  const edgePx = Math.max(widthAt(front.mask, shoulderY), jointPx);
+  const shoulder = edgePx * fs;
+  // Sleeve: start from the shoulder edge (half the extra width), then shoulder -> elbow -> wrist
+  const sleeve = ((edgePx - jointPx) / 2 + dist(R_SH, R_EL) + dist(R_EL, R_WR)) * fs;
   const sm = mid(L_SH, R_SH), km = mid(L_KNEE, R_KNEE);
   const length = Math.hypot(km[0] - sm[0], km[1] - sm[1]) * fs;
 
@@ -415,10 +428,18 @@ $('go-darzi').onclick = () => show('darzi');
 $('go-brand').onclick = () => show('brand');
 $('check-size').onclick = () => {
   const b = $('brand').value, chart = BRAND_CHARTS[b], c = state.m.chest;
-  let size = chart.find(([, lo, hi]) => c >= lo && c <= hi), note = 'Fits your chest measurement.';
-  if (!size) {
-    size = c < chart[0][1] ? chart[0] : chart[chart.length - 1];
-    note = c < chart[0][1] ? 'Smallest size available; it may be a little loose.' : 'Largest size available; it may be a little tight.';
+  // smallest size whose full garment chest (2 x flat chest) leaves enough room around the body
+  let size = chart.find(([, flat]) => flat * 2 - c >= EASE);
+  let note;
+  if (size) {
+    const room = Math.round((size[1] * 2 - c) * 10) / 10;
+    note = `About ${room} inches of room around the chest.`;
+    const sh = state.m.shoulder - size[2];
+    if (sh > 0.5) note += ' Shoulders may feel a little tight.';
+    else if (sh < -1) note += ' Shoulders may be a little wide.';
+  } else {
+    size = chart[chart.length - 1];
+    note = 'Largest size available; it may be a little tight.';
   }
   $('size-brand').textContent = b; $('size').textContent = size[0]; $('size-note').textContent = note;
   $('size-box').classList.remove('hidden');
